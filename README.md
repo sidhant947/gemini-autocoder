@@ -16,7 +16,7 @@ An autonomous AI team that lives in your terminal. Give it one prompt, and watch
 ## ⚡ Setup in 30 Seconds
 
 ```bash
-git clone https://github.com/sidhant947/gemini-autocoder.git && cp -r gemini-autocoder/src/agents .gemini/ && rm -rf gemini-autocoder
+git clone https://github.com/sidhant947/gemini-autocoder.git && cp -r gemini-autocoder/src/agents .gemini/agents/ && rm -rf gemini-autocoder
 ```
 *(Requires [Gemini CLI](#) installed and configured with your API key)*
 
