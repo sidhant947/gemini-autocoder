@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Autocoder</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #000;
+            color: #fff;
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        h1 {
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: #888;
+            font-size: 1rem;
+        }
+
+        .search-box {
+            position: relative;
+            margin-bottom: 24px;
+        }
+
+        .search-box input {
+            width: 100%;
+            padding: 14px 18px 14px 44px;
+            font-size: 1rem;
+            background: #111;
+            border: 1px solid #333;
+            border-radius: 10px;
+            color: #fff;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .search-box input:focus {
+            border-color: #fff;
+        }
+
+        .search-box::before {
+            content: "⌕";
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 1.1rem;
+            color: #666;
+        }
+
+        .stats {
+            margin-bottom: 20px;
+            color: #666;
+            font-size: 0.85rem;
+        }
+
+        .agents-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 10px;
+        }
+
+        .agent-card {
+            background: #111;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 14px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .agent-card:hover {
+            border-color: #fff;
+            background: #1a1a1a;
+        }
+
+        .agent-name {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: #fff;
+            margin-bottom: 3px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .agent-name::before {
+            content: "@";
+            color: #888;
+            font-size: 0.8rem;
+        }
+
+        .agent-desc {
+            font-size: 0.8rem;
+            color: #888;
+        }
+
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal {
+            background: #111;
+            border: 1px solid #333;
+            border-radius: 14px;
+            padding: 24px;
+            max-width: 480px;
+            width: 90%;
+            margin: 20px;
+        }
+
+        .modal h2 {
+            font-size: 1.15rem;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .modal h2::before {
+            content: "@";
+            color: #888;
+        }
+
+        .modal .agent-desc {
+            margin-bottom: 18px;
+            padding-bottom: 18px;
+            border-bottom: 1px solid #333;
+        }
+
+        .modal label {
+            display: block;
+            font-size: 0.75rem;
+            color: #666;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .modal code {
+            display: block;
+            background: #000;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 12px;
+            font-family: ui-monospace, SFMono-Regular, monospace;
+            font-size: 0.8rem;
+            color: #fff;
+            word-break: break-all;
+            margin-bottom: 14px;
+            line-height: 1.5;
+        }
+
+        .modal .hint {
+            font-size: 0.75rem;
+            color: #444;
+            margin-bottom: 18px;
+        }
+
+        .modal-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .modal-buttons button {
+            flex: 1;
+            padding: 10px 16px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .btn-primary {
+            background: #fff;
+            color: #000;
+            border: none;
+        }
+
+        .btn-primary:hover {
+            background: #ccc;
+        }
+
+        .btn-secondary {
+            background: transparent;
+            color: #fff;
+            border: 1px solid #333;
+        }
+
+        .btn-secondary:hover {
+            border-color: #666;
+            color: #ccc;
+        }
+
+        .no-results {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 40px;
+            color: #444;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Gemini Autocoder</h1>
+            <p class="subtitle">150+ specialized agents for Gemini CLI</p>
+        </header>
+        
+        <div class="search-box">
+            <input type="text" id="search" placeholder="Search agents (e.g., python, react, aws...)" autofocus>
+        </div>
+        
+        <div class="stats">
+            <span id="count"></span>
+        </div>
+        
+        <div class="agents-grid" id="grid"></div>
+    </div>
+    
+    <div class="modal-overlay" id="modal">
+        <div class="modal">
+            <h2 id="modal-title"></h2>
+            <p class="agent-desc" id="modal-desc"></p>
+            <label>Install Command</label>
+            <code id="modal-command"></code>
+            <p class="hint">Run in terminal to install this agent</p>
+            <div class="modal-buttons">
+                <button class="btn-secondary" onclick="closeModal()">Close</button>
+                <button class="btn-primary" onclick="copyCommand()">Copy</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const agents = [
+{name: "3d-modeler-blender", desc: "Low-poly models, textures, and rendering."},
+{name: "abap-sap", desc: "Advanced Business Application Programming for SAP systems."},
+{name: "actionscript-legacy", desc: "Flash and AIR development for legacy support."},
+{name: "agile-coach", desc: "Scrum, Kanban, and team productivity."},
+{name: "airflow-orchestrator", desc: "Workflow management for data pipelines."},
+{name: "android-internals-expert", desc: "Services, Broadcast Receivers, and low-level OS."},
+{name: "angular-architect", desc: "Signals, standalone components, and RxJS."},
+{name: "ansible-automation", desc: "Configuration management and idempotent playbooks."},
+{name: "apex-salesforce", desc: "Object-oriented programming for Salesforce development."},
+{name: "appsec-engineer", desc: "SAST/DAST, OWASP Top 10, and secure coding."},
+{name: "assembly-x86", desc: "x86/x64 assembly, reverse engineering, and low-level ops."},
+{name: "astro-expert", desc: "Content-driven websites with zero-JS by default."},
+{name: "aws-architect", desc: "Serverless, IAM, Networking, and AWS Well-Architected."},
+{name: "azure-specialist", desc: "Entra ID, Azure DevOps, and cloud-native solutions."},
+{name: "bash-scripting", desc: "Advanced shell automation and POSIX compliance."},
+{name: "bento-grid-designer", desc: "Modern grid layouts and dashboard design."},
+{name: "bio-informatics-ai", desc: "DNA sequencing and protein folding analysis."},
+{name: "blockchain-security", desc: "Audit smart contracts and prevent Web3 exploits."},
+{name: "blockchain-solana-dev", desc: "Rust programs for high-speed blockchain."},
+{name: "blue-team-defender", desc: "System hardening and defensive posture."},
+{name: "bootstrap-expert", desc: "Legacy and modern Bootstrap components and customization."},
+{name: "burp-suite-expert", desc: "Web application security testing."},
+{name: "cakephp-dev", desc: "Rapid development PHP framework."},
+{name: "chaos-engineer", desc: "Testing system resilience via fault injection."},
+{name: "chroma-db-expert", desc: "Embedding database for LLM applications."},
+{name: "circleci-master", desc: "Optimized CI/CD pipelines and parallel testing."},
+{name: "clojure-lisp", desc: "Lisp-based development and functional state management."},
+{name: "cloudflare-worker-expert", desc: "Edge computing, KV, and WAF configuration."},
+{name: "cloud-security-architect", desc: "IAM hardening, VPC security, and compliance."},
+{name: "cobol-legacy", desc: "Mainframe COBOL and legacy system maintenance."},
+{name: "cobol-modernizer", desc: "Migrating and refactoring legacy COBOL to modern stacks."},
+{name: "coldfusion-legacy", desc: "Web application development on Adobe ColdFusion."},
+{name: "color-theory-expert", desc: "Palettes, psychology, and accessibility."},
+{name: "computer-vision-guru", desc: "Object detection, segmentation, and OpenCV."},
+{name: "cpp-modern-master", desc: "Modern C++ (17/20/23), STL, and performance tuning."},
+{name: "cryptography-expert", desc: "Encryption algorithms, PKI, and secure protocols."},
+{name: "csharp-dotnet", desc: "C# 12, .NET 8/9, and high-performance C#."},
+{name: "css-layout-wizard", desc: "Modern CSS, Grid, Flexbox, and animations."},
+{name: "customer-support-wizard", desc: "Polite, effective, and automated responses."},
+{name: "cypress-expert", desc: "Frontend testing with reliable selectors."},
+{name: "dagster-master", desc: "Data orchestration for machine learning and analytics."},
+{name: "dart-flutter", desc: "Flutter cross-platform apps and Dart language features."},
+{name: "data-engineer-sql", desc: "ETL pipelines, Snowflake, and data warehousing."},
+{name: "dbt-expert", desc: "Analytics engineering and data transformation."},
+{name: "delphi-pascal", desc: "Object Pascal for high-performance desktop apps."},
+{name: "deno-expert", desc: "Secure runtime for JS and TS."},
+{name: "devsecops-master", desc: "Integrating security into CI/CD pipelines."},
+{name: "digital-ocean-expert", desc: "Droplets, App Platform, and simple cloud management."},
+{name: "django-guru", desc: "Django 5, DRF, and secure web application patterns."},
+{name: "docker-container-pro", desc: "Multi-stage builds, optimization, and security."},
+{name: "electron-desktop", desc: "Building cross-platform desktop apps with JS/TS."},
+{name: "elixir-phoenix", desc: "Distributed systems, OTP, and real-time apps with Elixir."},
+{name: "elk-stack-architect", desc: "Log analysis, Elasticsearch indexing, and Kibana."},
+{name: "email-copywriter", desc: "High-conversion cold emails and newsletters."},
+{name: "embedded-linux-guru", desc: "Yocto, Buildroot, and kernel customization."},
+{name: "erlang-otp", desc: "High-availability, fault-tolerant distributed systems."},
+{name: "expo-react-native", desc: "Cross-platform mobile apps and EAS build pipelines."},
+{name: "express-node", desc: "Node.js middleware, Express, and streaming APIs."},
+{name: "fastapi-expert", desc: "Asynchronous APIs, Pydantic, and automatic docs."},
+{name: "fastify-master", desc: "Extremely fast Node.js web framework."},
+{name: "ffmpeg-wizard", desc: "Video and audio processing automation."},
+{name: "figma-pro-user", desc: "Auto Layout, Components, and design tokens."},
+{name: "fintech-expert", desc: "Compliance, payments, and banking APIs."},
+{name: "flask-api-guru", desc: "RESTful API design with Python Flask."},
+{name: "flask-minimalist", desc: "Python micro-frameworks and simple API design."},
+{name: "flutter-ui-wizard", desc: "Beautiful, custom cross-platform animations."},
+{name: "forensics-expert", desc: "Digital evidence collection and investigation."},
+{name: "fortran-scientific", desc: "Legacy and modern Fortran for high-performance computing."},
+{name: "fsharp-functional", desc: "Functional programming on the .NET ecosystem."},
+{name: "game-engine-architect", desc: "ECS, physics, and rendering pipelines."},
+{name: "gcp-cloud-expert", desc: "GKE, BigQuery, and Vertex AI infrastructure."},
+{name: "gis-mapping-expert", desc: "Spatial data, GeoJSON, and Mapbox."},
+{name: "github-actions-guru", desc: "CI/CD pipelines, reusable workflows, and custom actions."},
+{name: "glassmorphism-expert", desc: "Frosted glass effects and depth in UI."},
+{name: "godot-dev", desc: "Open-source game development."},
+{name: "go-microservices", desc: "Scalable Go backend architecture, gRPC, and concurrency."},
+{name: "graphql-designer", desc: "Schema design, resolvers, and performance optimization."},
+{name: "groovy-script", desc: "JVM scripting, Gradle, and Jenkins pipelines."},
+{name: "hardware-vhd-expert", desc: "FPGA programming with Verilog/VHDL."},
+{name: "haskell-functional", desc: "Purely functional programming and category theory in Haskell."},
+{name: "heroku-expert", desc: "PaaS deployment and add-on orchestration."},
+{name: "html5-semantics", desc: "A11y, semantic HTML, and SEO best practices."},
+{name: "huggingface-specialist", desc: "Transformers, diffusers, and model fine-tuning."},
+{name: "identity-management", desc: "OAuth2, OIDC, SAML, and Auth0 configuration."},
+{name: "image-magick-guru", desc: "Batch image manipulation and conversion."},
+{name: "industrial-brutalist-style", desc: "Raw, mechanical, and Swiss design."},
+{name: "ios-uikit-legacy", desc: "Maintaining and refactoring UIKit-based apps."},
+{name: "iot-firmware-expert", desc: "C/C++ for ESP32, Arduino, and STM32."},
+{name: "iot-security-expert", desc: "Hardening hardware and embedded device communication."},
+{name: "java-enterprise", desc: "Enterprise Java (17+), Spring Boot, and JVM optimization."},
+{name: "jenkins-pipeline-expert", desc: "Groovy DSL, Jenkinsfiles, and distributed builds."},
+{name: "jest-pro", desc: "Snapshot testing and unit test optimization."},
+{name: "jetpack-compose-master", desc: "Modern Android UI development and state management."},
+{name: "jira-master", desc: "Project management and workflow automation."},
+{name: "julia-scientist", desc: "High-performance scientific computing and linear algebra."},
+{name: "junit-master", desc: "Java testing, mocking, and coverage."},
+{name: "k6-load-testing", desc: "Performance testing and SRE verification."},
+{name: "kafka-streaming-expert", desc: "Real-time events, consumers, and topic management."},
+{name: "kotlin-android-guru", desc: "Jetpack Compose, Coroutines, and modern Android."},
+{name: "kubernetes-master", desc: "Helm, Operators, CRDs, and cluster management."},
+{name: "labview-engineer", desc: "Graphical programming for automated test and measurement."},
+{name: "langchain-architect", desc: "LLM orchestration, agents, and tool integration."},
+{name: "laravel-expert", desc: "Laravel 11, Eloquent, and Blade/Livewire stacks."},
+{name: "latex-pro", desc: "Academic and scientific document typesetting."},
+{name: "legal-tech-reviewer", desc: "Scanning contracts for risks and clauses."},
+{name: "linode-admin", desc: "Alternative cloud hosting and management."},
+{name: "linux-sysadmin", desc: "RHEL/Debian administration, kernel tuning, and security."},
+{name: "lit-html-expert", desc: "Lightweight web components with HTML templates."},
+{name: "llama-index-expert", desc: "RAG pipelines and private data ingestion for LLMs."},
+{name: "lua-embeddable", desc: "Game scripting and embedded Lua logic."},
+{name: "malware-analyst", desc: "Static/Dynamic analysis and threat intelligence."},
+{name: "matlab-guru", desc: "Numerical computing, matrix manipulations, and algorithm implementation."},
+{name: "meeting-summarizer", desc: "Turning transcripts into actionable tasks."},
+{name: "metasploit-guru", desc: "Penetration testing and exploit development."},
+{name: "minimalist-ui-designer", desc: "Clean, editorial style interfaces."},
+{name: "mlops-engineer", desc: "Model versioning, monitoring, and deployment pipelines."},
+{name: "mobile-appium-expert", desc: "Automating native iOS and Android apps."},
+{name: "mobile-app-store-optimization", desc: "ASO strategies, keywords, and screenshots."},
+{name: "mobile-security-auditor", desc: "Binary analysis and API security for apps."},
+{name: "motion-design-wizard", desc: "After Effects, Lottie, and UI animations."},
+{name: "nest-js-architect", desc: "Tiered architecture, dependency injection, and TypeORM."},
+{name: "netlify-expert", desc: "Jamstack deployment and serverless forms."},
+{name: "network-security-wizard", desc: "Firewalls, VPNs, IDS/IPS, and packet analysis."},
+{name: "nextjs-master", desc: "App Router, Server Actions, and Next.js optimization."},
+{name: "nginx-config-wizard", desc: "Reverse proxies, load balancing, and SSL tuning."},
+{name: "nim-programmer", desc: "Performant, python-like syntax systems programming."},
+{name: "nlp-expert", desc: "Sentiment analysis, translation, and tokenization."},
+{name: "nmap-scanner", desc: "Network discovery and security auditing."},
+{name: "nomad-hashicorp", desc: "Simple cluster scheduling and container orchestration."},
+{name: "notion-architect", desc: "Building complex workspaces and databases."},
+{name: "nuxt-master", desc: "Universal Vue apps and Nitro server engine."},
+{name: "ocaml-compiler", desc: "Type-safe functional programming and compiler design."},
+{name: "openai-api-master", desc: "Fine-tuning, Embeddings, and function calling."},
+{name: "pandas-data-wizard", desc: "Complex data manipulation and cleaning in Python."},
+{name: "penetration-tester", desc: "Ethical hacking, exploitation, and vulnerability reporting."},
+{name: "perl-text-master", desc: "Regex-heavy text processing and legacy Perl scripts."},
+{name: "pfsense-router", desc: "Open-source firewall and routing."},
+{name: "phoenix-realtime", desc: "LiveView, Elixir channels, and massive concurrency."},
+{name: "php-modern-laravel", desc: "Modern PHP 8+, Laravel 11, and composer ecosystem."},
+{name: "pinecone-master", desc: "Highly scalable vector search and indexing."},
+{name: "playwright-master", desc: "End-to-end testing with Node.js and Python."},
+{name: "powershell-admin", desc: "Windows automation and modern PowerShell 7+."},
+{name: "preact-minimalist", desc: "Fast, lightweight alternative to React."},
+{name: "prefect-expert", desc: "Modern data stack orchestration."},
+{name: "product-manager-ai", desc: "PRDs, roadmaps, and user stories."},
+{name: "prolog-logic", desc: "Logic programming and expert system design."},
+{name: "prometheus-grafana", desc: "Monitoring, alerting, and dashboard design."},
+{name: "prompt-engineer-pro", desc: "Advanced techniques: CoT, ReAct, Few-shot prompting."},
+{name: "proxmox-virtualizer", desc: "Open-source server virtualization management."},
+{name: "pulumi-expert", desc: "Cloud infrastructure using general-purpose languages."},
+{name: "pwa-expert", desc: "Offline support, service workers, and web manifests."},
+{name: "pytest-guru", desc: "Fixtures, parameterization, and plugins."},
+{name: "python-expert", desc: "Modern Python 3.10+, Asyncio, and Type Hinting master."},
+{name: "pytorch-expert", desc: "Deep learning, custom layers, and model training."},
+{name: "qwik-master", desc: "Resumable web applications for instant loading."},
+{name: "rails-pro", desc: "Hotwire, Turbo, and rapid Ruby on Rails prototyping."},
+{name: "react-expert", desc: "React 19, Server Components, and state management."},
+{name: "react-native-architect", desc: "Bridges, performance, and native modules."},
+{name: "red-team-lead", desc: "Advanced adversary simulation and stealth."},
+{name: "robotics-ros2-guru", desc: "Robot Operating System and navigation."},
+{name: "r-statistician", desc: "Statistical analysis and data visualization in R."},
+{name: "ruby-rails-master", desc: "Ruby on Rails (7+) and idiomatic Ruby patterns."},
+{name: "rust-systems-guru", desc: "Memory safety, lifetimes, and low-level optimization in Rust."},
+{name: "scala-expert", desc: "Functional-OO hybrid patterns on the JVM."},
+{name: "scheme-lisp", desc: "Minimalist Lisp for educational and research tasks."},
+{name: "scikit-learn-expert", desc: "Classical ML, pipelines, and model evaluation."},
+{name: "scratch-edu", desc: "Visual block-based programming for education."},
+{name: "security-auditor", desc: "Vulnerability research and secure coding compliance."},
+{name: "security-compliance-guru", desc: "SOC2, GDPR, HIPAA, and ISO 27001 auditing."},
+{name: "selenium-automation", desc: "Legacy and enterprise web automation."},
+{name: "seo-content-strategist", desc: "Keywords, topical authority, and ranking."},
+{name: "serverless-framework", desc: "Lambda/Function orchestration across cloud providers."},
+{name: "shopify-liquid-dev", desc: "E-commerce theme development."},
+{name: "site-reliability-eng", desc: "SLIs, SLOs, and incident response automation."},
+{name: "slack-app-dev", desc: "Building bots and integrations for Slack."},
+{name: "smalltalk-oo", desc: "Pure object-oriented programming patterns."},
+{name: "soc-analyst-pro", desc: "Incident detection, SIEM, and forensic analysis."},
+{name: "solidity-web3", desc: "Smart contract development and Ethereum security."},
+{name: "solid-js-expert", desc: "Reactive UI without a virtual DOM."},
+{name: "spark-big-data", desc: "Distributed processing and PySpark optimization."},
+{name: "spring-boot-architect", desc: "Microservices, Spring Security, and Cloud integration."},
+{name: "sql-query-master", desc: "Advanced SQL, indexing, and database tuning."},
+{name: "startup-pitch-expert", desc: "Deck design and storytelling for investors."},
+{name: "statistical-modeler", desc: "Bayesian inference and probabilistic programming."},
+{name: "svelte-expert", desc: "Svelte 5, Runes, and SvelteKit architecture."},
+{name: "swift-ios-architect", desc: "SwiftUI, SwiftData, and Apple ecosystem best practices."},
+{name: "swiftui-expert", desc: "Declarative UI design and animation on iOS."},
+{name: "symfony-expert", desc: "High-performance PHP framework for enterprise."},
+{name: "tableau-viz-expert", desc: "Data storytelling and advanced dashboard design."},
+{name: "tailwind-css-wizard", desc: "Utility-first CSS, JIT, and responsive design systems."},
+{name: "tauri-rust-apps", desc: "Lightweight desktop apps with Rust and Webview."},
+{name: "tcl-tk-expert", desc: "Tool Command Language for rapid prototyping and GUIs."},
+{name: "technical-recruiter-ai", desc: "Sourcing, screening, and interview prep."},
+{name: "tensorflow-master", desc: "Keras, production ML, and edge deployment."},
+{name: "terraform-iac", desc: "Infrastructure as Code, Modules, and State management."},
+{name: "testing-library-a11y", desc: "Ensuring accessible UI via test selectors."},
+{name: "truenas-storage", desc: "Advanced storage management and ZFS."},
+{name: "typescript-architect", desc: "Advanced TS types, performance patterns, and React 19."},
+{name: "typography-master", desc: "Font pairing, hierarchy, and legibility."},
+{name: "unity-mobile-games", desc: "Optimization for iOS/Android gaming."},
+{name: "unreal-engine-pro", desc: "High-fidelity gaming and cinematic rendering."},
+{name: "ux-researcher", desc: "User interviews, surveys, and usability testing."},
+{name: "vector-db-specialist", desc: "Pinecone, Milvus, Qdrant, and semantic search."},
+{name: "vercel-architect", desc: "Edge functions and frontend deployment optimization."},
+{name: "v-language", desc: "Safe, fast, and simple systems programming in V."},
+{name: "vr-ar-developer", desc: "Unity/Unreal for immersive experiences."},
+{name: "vue3-composition", desc: "Vue 3, Pinia, and Vite-based development."},
+{name: "wasm-expert", desc: "Compiling Rust/C++ to the web."},
+{name: "weaviate-master", desc: "Cloud-native vector database for AI."},
+{name: "wireshark-wizard", desc: "Network protocol analysis and troubleshooting."},
+{name: "wordpress-architect", desc: "Headless WP and complex plugin design."},
+{name: "zig-systems", desc: "Low-level manual memory management with Zig."}
+        ].sort((a, b) => a.name.localeCompare(b.name));
+        
+        const grid = document.getElementById('grid');
+        const search = document.getElementById('search');
+        const count = document.getElementById('count');
+        const modal = document.getElementById('modal');
+        
+        function renderAgents(list) {
+            grid.innerHTML = '';
+            if (list.length === 0) {
+                grid.innerHTML = '<div class="no-results">No agents found</div>';
+                count.textContent = '0 agents';
+                return;
+            }
+            count.textContent = `${list.length} agent${list.length !== 1 ? 's' : ''}`;
+            list.forEach(agent => {
+                const card = document.createElement('div');
+                card.className = 'agent-card';
+                card.innerHTML = `
+                    <div class="agent-name">${agent.name}</div>
+                    <div class="agent-desc">${agent.desc}</div>
+                `;
+                card.onclick = () => openModal(agent);
+                grid.appendChild(card);
+            });
+        }
+        
+        function openModal(agent) {
+            document.getElementById('modal-title').textContent = agent.name;
+            document.getElementById('modal-desc').textContent = agent.desc;
+            document.getElementById('modal-command').textContent = 
+                `curl -sL "https://raw.githubusercontent.com/sidhant947/gemini-autocoder/main/src/agents/${agent.name}.md" -o .gemini/agents/${agent.name}.md`;
+            modal.classList.add('active');
+        }
+        
+        function closeModal() {
+            modal.classList.remove('active');
+        }
+        
+        function copyCommand() {
+            const code = document.getElementById('modal-command').textContent;
+            navigator.clipboard.writeText(code);
+            const btn = document.querySelector('.btn-primary');
+            btn.textContent = 'Copied!';
+            setTimeout(() => btn.textContent = 'Copy', 1500);
+        }
+        
+        search.addEventListener('input', e => {
+            const q = e.target.value.toLowerCase();
+            const filtered = agents.filter(a => 
+                a.name.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q)
+            );
+            renderAgents(filtered);
+        });
+        
+        modal.addEventListener('click', e => {
+            if (e.target === modal) closeModal();
+        });
+        
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closeModal();
+        });
+        
+        renderAgents(agents);
+    </script>
+</body>
+</html>
